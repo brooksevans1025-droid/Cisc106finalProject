@@ -33,7 +33,7 @@ standard library. Drafter runs the site inside the browser (Pyodide), so
 cd scripts
 python main.py
 ```
-Drafter opens the site at http://localhost:8000. The 95 unit tests run every
+Drafter opens the site at http://localhost:8000. The 100 unit tests run every
 time the file loads. The debug panel is hidden (`hide_debug_information()`),
 so their results print in the terminal; remove that line in `main.py` to
 see them under the page again.
@@ -45,11 +45,14 @@ drafter 2.1.3 it always logs "Unhandled configuration update event" for the
 ## Pages
 - **Home**: data status and how many routes are running.
 - **Fastest stops / Slowest stops**: top 5 stops by wait for the next bus.
-- **Route status**: running and not-running routes.
+- **Route status**: running and not-running routes. Routes the API leaves
+  out because they aren't scheduled today (like weekday routes on weekends)
+  show as not running.
 - **Plan a trip**: short how-to, and a map with a pin for every choice in
   the two lists (campus places and every bus stop, with matching names).
-- **Trip result**: whether to walk or take the bus, numbered directions
-  (walk to the stop, wait, ride, get off, walk), and a map with every bus
+- **Trip result**: whether to walk or take the bus, boarding at the nearest
+  stop that has a bus you can still catch, numbered directions (walk to the
+  stop, wait, ride, get off, walk), and a map with every bus
   stop (yellow dots), the walk straight there (black dashed), the walks to
   and from the bus stops (purple dashed), the bus ride (solid, in the
   route's color) and, faint, the way the bus drives into your stop.
@@ -84,7 +87,8 @@ routes; it only fetches missing walking paths (the bus paths take about a
 minute). Anything missing is drawn as a straight line.
 
 The trip map uses Leaflet 1.9.4 (from unpkg) and OpenStreetMap tiles,
-so it needs an internet connection.
+so it needs an internet connection. Every page's footer credits
+these data sources.
 
 ## Deploying
 `.github/workflows/deploy.yml` publishes the site to GitHub Pages. It

@@ -1329,3 +1329,133 @@ RESPONSE 29
 95 tests pass (5 new). README updated.
 
 Not checked: the new sizes in a real browser.
+
+---------------------------------------------------------------------
+PROMPT 30
+---------------------------------------------------------------------
+review the new changes and the ai_prompt_log
+
+---------------------------------------------------------------------
+RESPONSE 30
+---------------------------------------------------------------------
+Reviewed the four newest commits, including "UI Changes" (eb8deb6), which
+was pushed to GitHub from another copy and wasn't in this folder yet.
+Checks: the new code's 95 tests pass, no line is over 80 characters, no
+closing script tag; both GitHub Pages deploys succeeded and the live site
+and walking_paths.json load; the log has prompts and responses 1-29,
+complete and in order.
+
+First: the folder open in VS Code was one commit behind GitHub; pull
+before editing to avoid a merge conflict.
+
+SHOULD FIX
+1. The About page doesn't show the planning documents: planning lists only
+   README and ai_prompt_log.txt, not the uploaded "Pick a Problem" and
+   "Design" PDFs. Fix: add their GitHub links (drafter turns web addresses
+   into links; both checked and open).
+
+NICE TO HAVE
+2. The log's intro says "Ultra, used here", but full level was used from
+   prompt 15 on, and it mentions only the review command, not the audit.
+
+Verdict: pull first, then fix 1. The code itself is ready to ship.
+
+---------------------------------------------------------------------
+PROMPT 31
+---------------------------------------------------------------------
+Okay, currently the page seems inacccurate by saying there aren't buses
+runnning for some sites, along with the normal webiste, cross check
+direction and routes with this site as well if possible, if not tell me,
+https://udshuttle.etaspot.net/
+
+(Sent while the assistant was working:)
+also once done that, add a part under my name that says where the data
+was obtained from
+
+---------------------------------------------------------------------
+RESPONSE 31
+---------------------------------------------------------------------
+[While working]
+Pulled the "UI Changes" commit first so edits weren't made on an old copy.
+The official site (udshuttle.etaspot.net) uses the same API and the same
+TESTING token as this project, so its data can be compared directly. It
+treats a route as running when it has buses on the road and uses
+get_active_patterns for the active trip variants.
+
+Live comparison (Sunday afternoon): get_routes lists only the two weekend
+routes, each has one bus in service, and every predicted arrival belongs
+to them. Our home page, route counts and fastest/slowest lists matched.
+Our stop order for both weekend routes is identical to ETA SPOT's active
+patterns, so the bus direction matches the official site.
+
+The inaccuracy was in the trip planner: 20 of 110 place-to-place trips
+said "No bus gets you there right now". All 20 started at Perkins Student
+Center or Main Street (Newark), whose nearest stop is Elliott Hall, served
+only by weekday buses. A second possible cause (with one bus per route,
+an exit the bus reaches before your stop has no "later" visit in the
+data) produced no false answers today.
+
+Route cross-check: get_routes only lists routes scheduled today, so on
+weekends the weekday routes vanished and Route status said every route was
+running. bus_paths.json knows all 5 routes, so missing ones now show as
+not running.
+
+[Final reply]
+Fixed, cross-checked against udshuttle.etaspot.net, and the footer now
+says where the data comes from.
+- Trip planner: boards at the nearest stop that has a bus you can still
+  catch, instead of the very nearest stop. "No bus" trips went from 20 of
+  110 to 0 on today's live data.
+- Route status: routes not scheduled today now show as not running
+  (today: College Avenue, Academy Street, Apartments Loop) instead of
+  disappearing. New helper all_route_names.
+- Direction and routes match the official site's data.
+- Footer: under "Brooks Evans - 2026" a second line reads "Live bus data
+  from UD's ETA SPOT shuttle tracker (udshuttle.etaspot.net). Maps and
+  walking and driving paths from OpenStreetMap contributors."
+100 tests pass (5 new). README updated.
+
+Not checked: weekday data (today is Sunday) and the site in a real
+browser. The one-bus case (exit reached before your stop) gave no wrong
+answers today but can make the bus look slower than it is; the fix would
+need lap times, which the data doesn't give directly.
+
+---------------------------------------------------------------------
+PROMPT 32
+---------------------------------------------------------------------
+/ponytail:ponytail-review
+
+(Sent while the assistant was working:)
+make sure to log prompts and reposneses
+
+---------------------------------------------------------------------
+RESPONSE 32
+---------------------------------------------------------------------
+[While working]
+Git warned about line endings in ai_prompt_log.txt. A first check said
+every line used Windows endings, but a precise count showed 90 lines
+with Unix endings: entries 30 and 31, which I had appended with shell
+commands. I converted the log to Windows endings throughout (git still
+sees only the added lines). README and main.py were already consistent.
+
+[Final reply]
+What this change does: the trip planner now boards at the nearest stop
+that has a bus you can still catch, instead of the very nearest stop.
+Route status also lists routes not scheduled today (from bus_paths.json)
+as not running, and every page's footer credits the data sources under
+"Brooks Evans - 2026". README and log updated.
+
+Assumed load: one student per browser tab, on the published GitHub Pages
+site.
+
+Looks good. Ship. Checked: all 100 tests pass, including the new ones for
+an unserved nearest stop and for all_route_names; route names in
+bus_paths.json match the API's names exactly; on today's live data "no
+bus" trips went from 20 of 110 to 0; no line is over 80 characters; no
+closing script tag; VS Code shows no errors.
+
+Still open from the last review (not part of this change): the About page
+doesn't link the two planning PDFs, and the log intro still says ultra
+level was used throughout. Say "fix them" to do both.
+Not checked: weekday data (today is Sunday) and the site in a real
+browser.

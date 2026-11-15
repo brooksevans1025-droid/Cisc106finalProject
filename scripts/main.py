@@ -31,6 +31,9 @@ BUS_PATHS_FILE = "bus_paths.json"
 WALK_COLOR = "#1a1a1a"
 WALK_TO_STOP_COLOR = "#8E24AA"
 FOOTER_TEXT = "Brooks Evans - 2026"
+DATA_SOURCE_TEXT = ("Live bus data from UD's ETA SPOT shuttle tracker "
+                    "(udshuttle.etaspot.net). Maps and walking and driving "
+                    "paths from OpenStreetMap contributors.")
 HOME_DESCRIPTION = (
     "UD Bus Tracker shows live wait times for University of Delaware buses: "
     "the stops with the shortest and longest waits, and which routes are "
@@ -227,14 +230,26 @@ def load_bus_data(state: State) -> State:
         state.status_message = "Could not load live bus data: " + str(error)
         return state
     served = routes_with_arrivals(stops)
-    all_routes = [route["name"] for route in routes_data]
+    all_routes = all_route_names(routes_data, list(BUS_PATHS))
     state.stops = stops
     state.running_routes = [name for name in all_routes if name in served]
     state.not_running_routes = [name for name in all_routes
                                 if name not in served]
     state.status_message = ("Live data loaded: " + str(len(stops))
-                            + " stops on " + str(len(all_routes)) + " routes.")
+                            + " stops on " + str(len(routes_data))
+                            + " routes scheduled today.")
     return state
+
+
+def all_route_names(routes_data: list[dict], known: list[str]) -> list[str]:
+    """
+    Returns today's routes from the API, then the known routes it left out.
+    The API only lists routes scheduled today, so without the known list the
+    weekday routes would vanish on weekends instead of showing as not
+    running.
+    """
+    names = [route["name"] for route in routes_data]
+    return names + [name for name in known if name not in names]
 
 
 def refresh_if_stale(state: State) -> State:
@@ -416,7 +431,8 @@ def plan_trip(origin: tuple[float, float], destination: tuple[float, float],
               stops: list[Stop]) -> TripPlan:
     """
     Compares walking straight to the destination against riding the bus
-    from the stop nearest the origin.
+    from the nearest stop that has a bus the rider can still catch (the very
+    nearest stop may have no service, e.g. weekday-only stops on weekends).
 
     Every catchable bus at the boarding stop is followed to every other stop
     it reaches later, and the fastest door-to-door option is kept.
@@ -424,7 +440,11 @@ def plan_trip(origin: tuple[float, float], destination: tuple[float, float],
     """
     walk_only = walking_minutes(*origin, *destination)
     plan = TripPlan(walk_only, NO_BUS, "", None, None, 0, 0, 0, 0)
-    board = nearest_stop(*origin, stops)
+    served = [stop for stop in stops
+              if any(arrival.minutes >= walking_minutes(
+                  *origin, stop.latitude, stop.longitude)
+                  for arrival in stop.arrivals)]
+    board = nearest_stop(*origin, served)
     if board is None:
         return plan
     plan.board_stop = board
@@ -479,7 +499,8 @@ def nav_bar() -> Div:
 
 def site_page(state: State, content: list) -> Page:
     """Returns a page with the site's footer added at the bottom."""
-    return Page(state, content + [FooterContent(SmallText(FOOTER_TEXT))])
+    return Page(state, content + [FooterContent(
+        SmallText(FOOTER_TEXT), LineBreak(), SmallText(DATA_SOURCE_TEXT))])
 
 
 def status_line(message: str) -> Paragraph:
@@ -921,6 +942,12 @@ assert_equal(nearest_stop(39.689, -75.752, sample_stops()), NORTH)
 assert_equal(nearest_stop(39.68, -75.759, sample_stops()), REQUEST)
 assert_equal(nearest_stop(39.68, -75.75, []), None)
 
+# all_route_names: today's routes first, then known routes not listed today
+assert_equal(all_route_names(SAMPLE_ROUTES, ["Academy Street",
+                                             "Weekend Loop"]),
+             ["College Avenue", "Academy Street", "Weekend Loop"])
+assert_equal(all_route_names([], []), [])
+
 # later_arrival
 assert_equal(later_arrival(SOUTH, 21, 3), Arrival("College Avenue", 21, 8))
 assert_equal(later_arrival(SOUTH, 21, 8), None)
@@ -930,6 +957,14 @@ assert_equal(later_arrival(SOUTH, 20, 0), None)
 assert_equal(plan_trip((39.69, -75.752), (39.665, -75.75), [NORTH, SOUTH]),
              TripPlan(walking_minutes(39.69, -75.752, 39.665, -75.75), 8,
                       "College Avenue", NORTH, SOUTH, 0, 3, 5, 0))
+# the very nearest stop has no service (like a weekday-only stop on a
+# weekend), so the rider boards at the next nearest stop, North Stop
+assert_equal(plan_trip((39.6901, -75.752), (39.665, -75.75),
+                       [Stop(9, "Empty Stop", 39.6901, -75.752, []),
+                        NORTH, SOUTH]).board_stop, NORTH)
+assert_equal(plan_trip((39.6901, -75.752), (39.665, -75.75),
+                       [Stop(9, "Empty Stop", 39.6901, -75.752, []),
+                        NORTH, SOUTH]).bus_total_minutes, 8)
 # no stops at all: walking is the only option
 assert_equal(plan_trip((39.69, -75.752), (39.665, -75.75), []),
              TripPlan(34, NO_BUS, "", None, None, 0, 0, 0, 0))
@@ -1116,8 +1151,12 @@ assert_has(show_last_page(State(sample_stops(), [], [], "", "", False, "",
 # site_page: every page ends with the footer
 assert_equal(site_page(sample_state(), [Text("Hi")]),
              Page(sample_state(), [Text("Hi"),
-                                   FooterContent(SmallText(FOOTER_TEXT))]))
+                                   FooterContent(SmallText(FOOTER_TEXT),
+                                                 LineBreak(),
+                                                 SmallText(DATA_SOURCE_TEXT))
+                                   ]))
 assert_has(trip_planner(sample_state()), FOOTER_TEXT)
+assert_has(trip_planner(sample_state()), "udshuttle.etaspot.net")
 
 # route: trip_planner remembers earlier choices
 assert_has(trip_planner(State(sample_stops(), [], [], "ISE Lab", "", False,
