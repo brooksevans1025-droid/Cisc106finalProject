@@ -1459,3 +1459,33 @@ doesn't link the two planning PDFs, and the log intro still says ultra
 level was used throughout. Say "fix them" to do both.
 Not checked: weekday data (today is Sunday) and the site in a real
 browser.
+
+---------------------------------------------------------------------
+PROMPT 33
+---------------------------------------------------------------------
+(Screenshot: the bottom of the home page; a darker shaded band starts
+partway down the "Where to start" list, above the footer line.)
+make the shaded box line up with the line abive my name
+
+---------------------------------------------------------------------
+RESPONSE 33
+---------------------------------------------------------------------
+[While working]
+That shaded band isn't meant to be there. The page background is a
+gradient set on the page body. When the page is taller than the body box,
+the browser repeats the gradient, so a second darker band starts partway
+down. That band is the "box" whose edge doesn't line up. The fix is two
+CSS changes: stop the repeat, so there's no stray band, and shade the
+footer itself, so the shaded box starts exactly at the line above your
+name and matches its width.
+
+[Final reply]
+Done, in the stylesheet in main.py:
+- The page background gradient no longer repeats, so the stray band is
+  gone; below the gradient the page stays its light color.
+- The footer now has its own light-blue shading. It starts at the line
+  above your name, is exactly as wide as that line, and has rounded
+  bottom corners.
+100 tests pass. Refresh with Ctrl+F5 to see it.
+
+Not checked: the new look in a real browser.

@@ -1212,7 +1212,8 @@ set_website_framed(False)
 add_website_file(WALKING_PATHS_FILE, BUS_PATHS_FILE)
 add_website_css(f"""
 body {{ font-family: system-ui, sans-serif; color: #1a1a1a;
-       background: linear-gradient(180deg, #e8eef7 0%, #f7f9fc 240px);
+       background: #f7f9fc linear-gradient(180deg, #e8eef7 0%, #f7f9fc 240px)
+                   no-repeat;
        max-width: 900px; margin: 0 auto; padding: 16px; line-height: 1.5; }}
 .nav {{ display: flex; flex-wrap: wrap; gap: 6px; padding: 10px;
        background: white; border-radius: 16px; margin-bottom: 12px;
@@ -1258,7 +1259,8 @@ select {{ padding: 8px; border-radius: 8px; border: 1px solid {UD_BLUE};
          max-width: 420px; background: white; }}
 input[type="checkbox"] {{ accent-color: {UD_BLUE}; width: 18px;
                           height: 18px; vertical-align: middle; }}
-footer {{ margin-top: 32px; padding-top: 12px; text-align: center;
-         color: #5b6675; border-top: 1px solid #d5dde8; }}
+footer {{ margin-top: 32px; padding: 12px 16px 16px; text-align: center;
+         color: #5b6675; border-top: 1px solid #d5dde8;
+         background: #e8eef7; border-radius: 0 0 12px 12px; }}
 """)
 start_server(load_bus_data(State([], [], [], "", "", False, "", 0.0)))
