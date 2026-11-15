@@ -30,7 +30,7 @@ WALKING_PATHS_FILE = "walking_paths.json"
 BUS_PATHS_FILE = "bus_paths.json"
 WALK_COLOR = "#1a1a1a"
 WALK_TO_STOP_COLOR = "#8E24AA"
-FOOTER_TEXT = "By Brooks Evans 2026"
+FOOTER_TEXT = "Brooks Evans - 2026"
 HOME_DESCRIPTION = (
     "UD Bus Tracker shows live wait times for University of Delaware buses: "
     "the stops with the shortest and longest waits, and which routes are "
@@ -59,7 +59,7 @@ PLACES = {
 @dataclass
 class Arrival:
     route_name: str
-    vehicle_block: int
+    vehicle_block: int | None  # None when the API leaves out blockID
     minutes: int
 
 
@@ -95,6 +95,7 @@ class State:
     skip_request_only: bool
     status_message: str
     loaded_at: float
+    last_page: str = "index"  # route name Refresh returns to
 
 
 # ---------------------------------------------------------------- data
@@ -125,7 +126,9 @@ def build_stops(routes_data: list[dict], stops_data: list[dict],
     Turns the raw API lists into Stop objects with their upcoming arrivals.
 
     The stops service repeats a stop once per route, so stops are merged by
-    id. Arrivals are sorted soonest first.
+    id. Arrivals are sorted soonest first. After hours the API can leave out
+    blockID or routeID, so those are optional; an arrival with no minutes
+    is skipped instead of failing the whole load.
     """
     route_names = {route["id"]: route["name"] for route in routes_data}
     stops_by_id: dict[int, Stop] = {}
@@ -137,9 +140,11 @@ def build_stops(routes_data: list[dict], stops_data: list[dict],
         stop = stops_by_id.get(eta["id"])
         if stop is not None:
             for bus in eta.get("enRoute", []):
-                name = route_names.get(bus["routeID"], "Unknown route")
-                stop.arrivals.append(
-                    Arrival(name, bus["blockID"], bus["minutes"]))
+                if "minutes" in bus:
+                    name = route_names.get(bus.get("routeID"),
+                                           "Unknown route")
+                    stop.arrivals.append(
+                        Arrival(name, bus.get("blockID"), bus["minutes"]))
             stop.arrivals.sort(key=lambda arrival: arrival.minutes)
     return list(stops_by_id.values())
 
@@ -392,11 +397,16 @@ def nearest_stop(latitude: float, longitude: float,
         latitude, longitude, stop.latitude, stop.longitude))
 
 
-def later_arrival(stop: Stop, vehicle_block: int,
+def later_arrival(stop: Stop, vehicle_block: int | None,
                   after_minutes: int) -> Arrival | None:
-    """Returns the first time a given bus reaches a stop after a time."""
+    """
+    Returns the first time a given bus reaches a stop after a time.
+
+    A bus with no known block can't be followed, so it never matches.
+    """
     for arrival in stop.arrivals:
-        if (arrival.vehicle_block == vehicle_block
+        if (vehicle_block is not None
+                and arrival.vehicle_block == vehicle_block
                 and arrival.minutes > after_minutes):
             return arrival
     return None
@@ -472,6 +482,11 @@ def site_page(state: State, content: list) -> Page:
     return Page(state, content + [FooterContent(SmallText(FOOTER_TEXT))])
 
 
+def status_line(message: str) -> Paragraph:
+    """Returns the data status message styled as a small pill."""
+    return Paragraph(Strong("Data: "), message, classes="ud-status")
+
+
 def wait_table(stops: list[Stop]) -> Table | Text:
     """Returns a table of stops and their next bus, or a notice if empty."""
     if not stops:
@@ -527,13 +542,15 @@ def trip_details(plan: TripPlan, destination: str) -> list:
         "Walk " + str(plan.walk_from_stop_minutes) + " min to "
         + destination + ".",
     ])
-    bus_total = "Total by bus: about " + str(plan.bus_total_minutes) + " min."
+    bus_total = " about " + str(plan.bus_total_minutes) + " min."
     if plan.walk_only_minutes <= plan.bus_total_minutes:
         return [NumberedList([walk_step]),
                 Header("Or, if you'd rather take the bus:", 3),
-                bus_steps, Text(bus_total)]
-    return [bus_steps, Text(bus_total + " Walking the whole way takes about "
-                            + str(plan.walk_only_minutes) + " min.")]
+                bus_steps, Paragraph(Strong("Total by bus:"), bus_total)]
+    return [bus_steps,
+            Paragraph(Strong("Total by bus:"), bus_total,
+                      " Walking the whole way takes about "
+                      + str(plan.walk_only_minutes) + " min.")]
 
 
 def map_line(points: list[list[float]], color: str, dashed: bool,
@@ -626,7 +643,7 @@ def trip_map(plan: TripPlan, origin: str, destination: str,
                           "from " + came_from + ".")
     legend.append("Yellow dots: bus stops. Hover over one to see its name.")
     return [RawHTML(trip_map_html(markers, stop_dots, lines)),
-            BulletedList(legend)]
+            BulletedList(legend, classes="ud-legend")]
 
 
 # --------------------------------------------------------------- routes
@@ -636,32 +653,60 @@ def trip_map(plan: TripPlan, origin: str, destination: str,
 def index(state: State) -> Page:
     """Home page: data status and a summary of what is running."""
     state = refresh_if_stale(state)
+    state.last_page = "index"
     return site_page(state, [
         nav_bar(),
         Header("UD Bus Tracker"),
-        Text(state.status_message),
-        Paragraph(str(len(state.running_routes)) + " routes running, "
-                  + str(len(state.not_running_routes)) + " not running."),
+        status_line(state.status_message),
+        Header("Right now", 2),
+        Paragraph(Strong(str(len(state.running_routes))), " routes running, ",
+                  Strong(str(len(state.not_running_routes))), " not running.",
+                  classes="ud-card"),
+        Header("What this site does", 2),
         Paragraph(HOME_DESCRIPTION),
+        Header("Where to start", 2),
+        BulletedList([Span(Strong("Fastest / Slowest stops:"),
+                           " the 5 shortest and longest waits."),
+                      Span(Strong("Route status:"),
+                           " which routes have buses out."),
+                      Span(Strong("Plan a trip:"),
+                           " walk or bus, with directions and a map.")]),
     ])
+
+
+def show_last_page(state: State) -> Page:
+    """
+    Shows the page the user was last on (state.last_page) again, with the
+    same trip if it was a trip result. Unknown names go to the home page.
+    """
+    if state.last_page == "find_trip":
+        return find_trip(state, state.origin, state.destination,
+                         state.skip_request_only)
+    pages = {"fastest_stops": fastest_stops, "slowest_stops": slowest_stops,
+             "route_status": route_status, "trip_planner": trip_planner}
+    return pages.get(state.last_page, index)(state)
 
 
 @route
 def refresh(state: State) -> Page:
     """
-    Reloads live bus data and returns to the home page.
+    Reloads live bus data and shows the page the user was on again.
 
-    Not unit tested: it depends on the live network.
+    Not unit tested: it depends on the live network; show_last_page, which
+    picks the page, is tested.
     """
-    return index(load_bus_data(state))
+    return show_last_page(load_bus_data(state))
 
 
 @route
 def fastest_stops(state: State) -> Page:
     """Shows the stops with the shortest wait for the next bus."""
     state = refresh_if_stale(state)
+    state.last_page = "fastest_stops"
     return site_page(state, [
         nav_bar(), Header("Top 5 fastest waits"),
+        Paragraph("Stops where the next bus arrives ", Strong("soonest"),
+                  "."),
         wait_table(rank_stops_by_wait(state.stops, False)),
     ])
 
@@ -670,8 +715,11 @@ def fastest_stops(state: State) -> Page:
 def slowest_stops(state: State) -> Page:
     """Shows the stops with the longest wait for the next bus."""
     state = refresh_if_stale(state)
+    state.last_page = "slowest_stops"
     return site_page(state, [
         nav_bar(), Header("Top 5 slowest waits"),
+        Paragraph("Stops with the ", Strong("longest"),
+                  " wait for the next bus."),
         wait_table(rank_stops_by_wait(state.stops, True)),
     ])
 
@@ -680,16 +728,23 @@ def slowest_stops(state: State) -> Page:
 def route_status(state: State) -> Page:
     """Lists which routes have buses on the way and which do not."""
     state = refresh_if_stale(state)
-    running: list = [Text("None.")]
-    not_running: list = [Text("None.")]
+    state.last_page = "route_status"
+    running: Content = Paragraph("No routes have buses out right now.",
+                                 classes="ud-empty")
+    not_running: Content = Paragraph("Nothing to show here.",
+                                     classes="ud-empty")
     if state.running_routes:
-        running = [BulletedList(state.running_routes)]
+        running = BulletedList(state.running_routes)
+        not_running = Paragraph("Every route is running.", classes="ud-empty")
     if state.not_running_routes:
-        not_running = [BulletedList(state.not_running_routes)]
+        not_running = BulletedList(state.not_running_routes)
     return site_page(state, [
-        nav_bar(), Header("Route status"), Text(state.status_message),
-        Header("Running", 2), *running,
-        Header("Not running", 2), *not_running,
+        nav_bar(), Header("Route status"), status_line(state.status_message),
+        Header("Running (" + str(len(state.running_routes)) + ")", 2),
+        running,
+        Header("Not running (" + str(len(state.not_running_routes)) + ")",
+               2),
+        not_running,
     ])
 
 
@@ -697,6 +752,7 @@ def route_status(state: State) -> Page:
 def trip_planner(state: State) -> Page:
     """Form to pick a start and destination, with a pin for each choice."""
     state = refresh_if_stale(state)
+    state.last_page = "trip_planner"
     place_names = list(place_coordinates(state.stops))
     origin = state.origin if state.origin in place_names else place_names[0]
     destination = state.destination if state.destination in place_names \
@@ -706,13 +762,19 @@ def trip_planner(state: State) -> Page:
     skip_box = CheckBox("skip_request_only", state.skip_request_only)
     return site_page(state, [
         nav_bar(), Header("Plan a trip"),
-        NumberedList(["Find where you are and where you're going on the "
-                      "map. Hover over a pin to see its name.",
-                      "Pick the same names in the two lists below.",
-                      "Press \"Find my trip\" to see if walking or the bus "
-                      "is faster, with step-by-step directions."]),
+        Header("How it works", 2),
+        NumberedList([Span(Strong("Find"), " where you are and where you're "
+                           "going on the map. Hover over a pin to see its "
+                           "name."),
+                      Span(Strong("Pick"), " the same names in the two lists "
+                           "below."),
+                      Span(Strong("Press \"Find my trip\""), " to see if "
+                           "walking or the bus is faster, with step-by-step "
+                           "directions.")]),
+        Header("Campus map", 2),
         Map("stops_map", center=UD_CENTER, zoom=14,
             markers=planner_markers(state.stops), height=400),
+        Header("Your trip", 2),
         Label("I am at:", origin_box), origin_box,
         Label("I am going to:", destination_box), destination_box,
         skip_box, Label("Skip request-only stops", skip_box),
@@ -735,13 +797,16 @@ def find_trip(state: State, origin: str, destination: str,
     if origin == destination:
         return site_page(state, [nav_bar(), Header("You are already there!"),
                             Button("Plan another trip", trip_planner)])
+    state.last_page = "find_trip"
     stops = usable_stops(state.stops, skip_request_only)
     plan = plan_trip(places[origin], places[destination], stops)
     return site_page(state, [
         nav_bar(), Header(origin + " to " + destination),
-        Text(state.status_message),
-        Header(recommendation(plan), 2),
+        status_line(state.status_message),
+        Paragraph(Strong(recommendation(plan)), classes="ud-verdict"),
+        Header("Directions", 2),
         *trip_details(plan, destination),
+        Header("Trip map", 2),
         *trip_map(plan, origin, destination, places, state.stops,
                   BUS_PATHS),
         Button("Plan another trip", trip_planner),
@@ -797,6 +862,14 @@ assert_equal(build_stops(SAMPLE_ROUTES, SAMPLE_STOPS_DATA[:1],
                              {"routeID": 99, "blockID": 1, "minutes": 2}]}]),
              [Stop(1, "North Stop", 39.69, -75.752,
                    [Arrival("Unknown route", 1, 2)])])
+# after hours: missing blockID/routeID still count, missing minutes skipped
+assert_equal(build_stops(SAMPLE_ROUTES, SAMPLE_STOPS_DATA[:1],
+                         [{"id": 1, "enRoute": [{"routeID": 1, "minutes": 5},
+                                                {"minutes": 7},
+                                                {"routeID": 1}]}]),
+             [Stop(1, "North Stop", 39.69, -75.752,
+                   [Arrival("College Avenue", None, 5),
+                    Arrival("Unknown route", None, 7)])])
 
 # routes_with_arrivals
 assert_equal(routes_with_arrivals(sample_stops()), ["College Avenue"])
@@ -983,7 +1056,15 @@ assert_equal(trip_details(TripPlan(10, NO_BUS, "", None, None, 0, 0, 0, 0),
                             "10 min."])])
 
 # route: index
-assert_has(index(sample_state()), "1 routes running, 1 not running.")
+assert_has(index(sample_state()),
+           Paragraph(Strong("1"), " routes running, ", Strong("1"),
+                     " not running.", classes="ud-card"))
+assert_has(index(sample_state()), Header("Where to start", 2))
+
+# status_line
+assert_equal(status_line("Live data loaded."),
+             Paragraph(Strong("Data: "), "Live data loaded.",
+                       classes="ud-status"))
 assert_has(index(sample_state()), "Live data loaded.")
 assert_has(index(sample_state()), Paragraph(HOME_DESCRIPTION))
 
@@ -1009,13 +1090,34 @@ assert_has(route_status(sample_state()), BulletedList(["Academy Street"]))
 assert_has(route_status(sample_state()), "Live data loaded.")
 assert_text(route_status(State([], [], [], "", "", False, "No data.",
                                TEST_TIME)).content[1:-1],
-            "Route status\nNo data.\nRunning\nNone.\nNot running\nNone.")
+            "Route status\nData: \nNo data.\nRunning (0)\n"
+            "No routes have buses out right now.\nNot running (0)\n"
+            "Nothing to show here.")
+assert_has(route_status(State(sample_stops(), ["College Avenue"], [], "", "",
+                              False, "", TEST_TIME)),
+           Paragraph("Every route is running.", classes="ud-empty"))
+assert_state(route_status(sample_state()),
+             State(sample_stops(), ["College Avenue"], ["Academy Street"],
+                   "", "", False, "Live data loaded.", TEST_TIME,
+                   "route_status"))
+
+# show_last_page: Refresh returns to the page the user was on
+assert_has(show_last_page(State(sample_stops(), [], [], "", "", False, "",
+                                TEST_TIME, "slowest_stops")),
+           "Top 5 slowest waits")
+assert_has(show_last_page(State(sample_stops(), [], [], "Laird Campus",
+                                "Delaware Stadium", True, "", TEST_TIME,
+                                "find_trip")),
+           "Laird Campus to Delaware Stadium")
+assert_has(show_last_page(State(sample_stops(), [], [], "", "", False, "",
+                                TEST_TIME, "nowhere")),
+           "What this site does")
 
 # site_page: every page ends with the footer
 assert_equal(site_page(sample_state(), [Text("Hi")]),
              Page(sample_state(), [Text("Hi"),
                                    FooterContent(SmallText(FOOTER_TEXT))]))
-assert_has(trip_planner(sample_state()), "By Brooks Evans 2026")
+assert_has(trip_planner(sample_state()), FOOTER_TEXT)
 
 # route: trip_planner remembers earlier choices
 assert_has(trip_planner(State(sample_stops(), [], [], "ISE Lab", "", False,
@@ -1034,7 +1136,7 @@ assert_state(find_trip(sample_state(), "Laird Campus", "Delaware Stadium",
                        True),
              State(sample_stops(), ["College Avenue"], ["Academy Street"],
                    "Laird Campus", "Delaware Stadium", True,
-                   "Live data loaded.", TEST_TIME))
+                   "Live data loaded.", TEST_TIME, "find_trip"))
 assert_has(find_trip(sample_state(), "Laird Campus", "Delaware Stadium",
                      True),
            "Laird Campus to Delaware Stadium")
@@ -1095,6 +1197,22 @@ th {{ background: {UD_BLUE}; color: white; text-align: left;
 td {{ padding: 10px; border-bottom: 1px solid #e3e8ef; }}
 tr:hover td {{ background: #fff8d6; }}
 li {{ margin: 4px 0; }}
+h2 {{ font-size: 1.3rem; margin: 24px 0 8px; padding-left: 10px;
+     border-left: 4px solid {UD_GOLD}; }}
+strong {{ color: {UD_BLUE}; }}
+.ud-status {{ display: inline-block; background: white; padding: 8px 18px;
+             border-radius: 999px; color: #5b6675;
+             box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }}
+.ud-status, .ud-status * {{ font-size: 1.05rem; }}
+.ud-card, .ud-verdict {{ background: white; padding: 18px 22px;
+                        border-radius: 12px;
+                        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }}
+.ud-card, .ud-card * {{ font-size: 1.35rem; }}
+.ud-verdict {{ border-left: 6px solid {UD_GOLD}; }}
+.ud-verdict, .ud-verdict * {{ font-size: 1.4rem; }}
+.ud-legend, .ud-legend * {{ font-size: 0.95rem; color: #5b6675; }}
+.ud-empty, .ud-empty * {{ color: #5b6675; font-style: italic;
+                         font-size: 1rem; }}
 label {{ font-weight: 600; }}
 select {{ padding: 8px; border-radius: 8px; border: 1px solid {UD_BLUE};
          margin: 4px 0 12px; display: block; width: 100%;

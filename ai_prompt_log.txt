@@ -1162,3 +1162,170 @@ What to do:
 
 Not checked: the workflow on GitHub (I can't run it from here). If it
 shows a red X, paste the error.
+
+---------------------------------------------------------------------
+PROMPT 24
+---------------------------------------------------------------------
+First read the read me and ai_prompt_log
+
+---------------------------------------------------------------------
+RESPONSE 24
+---------------------------------------------------------------------
+Read both. Summarized the README (what the site does, its pages, data
+source, precomputed paths, GitHub Pages deploy) and the log (23 prompts,
+ending with the deploy workflow), and asked what to work on next.
+
+---------------------------------------------------------------------
+PROMPT 25
+---------------------------------------------------------------------
+(Screenshot: the published site's home page, Fri Nov 13 10:27 PM,
+showing "Could not load live bus data: 'blockID'" and "0 routes running,
+0 not running.")
+This was the bus tracker after hours while the buses were running, it was
+inaccurate by saying none were running and none weren't, make sure to add
+prompt and response to the log
+
+---------------------------------------------------------------------
+RESPONSE 25
+---------------------------------------------------------------------
+[While working]
+'blockID' in the message is a Python KeyError: one live arrival came
+without a blockID field, build_stops read it with bus["blockID"], and that
+one missing field failed the whole load, so every list stayed empty.
+Today's feed has blockID on every arrival, so the late-night feed must
+include arrivals not yet tied to a block (bus run).
+
+The block ID is only used to follow the same bus from the boarding stop
+to the exit stop. An arrival without one still counts for wait times and
+for marking its route as running.
+
+The project's .venv Python is blocked by a Windows Application Control
+policy, and drafter isn't installed anywhere else on this computer, so I
+installed drafter 2.1.3 into a temporary folder to run the tests.
+
+[Final reply]
+Fixed in scripts/main.py:
+- build_stops now reads blockID and routeID with .get, so a missing one
+  no longer breaks the load. An arrival with no minutes is skipped
+  instead of failing everything.
+- Arrival.vehicle_block can now be None. later_arrival never treats two
+  unknown-block buses as the same bus, so ride times aren't guessed from
+  the wrong bus.
+- 2 new tests (an after-hours arrival with missing fields, and an
+  unknown-block bus); 89 tests pass. A load of today's live feed works:
+  26 stops, 2 weekend routes running. README test count updated.
+
+Not checked: I couldn't replay the exact Friday-night feed, so this
+fixes the error in the screenshot but not any other field that feed
+might leave out. The published site updates after you commit and push.
+Your .venv Python is blocked by Windows Application Control; recreate it
+or use the Python 3.12 install to run the site locally.
+
+---------------------------------------------------------------------
+PROMPT 26
+---------------------------------------------------------------------
+(Pasted terminal error from running main.py in VS Code:)
+Program 'python.exe' failed to run: An Application Control policy has
+blocked this file ... .venv\Scripts\python.exe
+
+---------------------------------------------------------------------
+RESPONSE 26
+---------------------------------------------------------------------
+[While working]
+The .venv was made by uv with uv's own Python 3.14 build, and Windows
+Application Control (likely Smart App Control) refuses to run that
+unsigned python.exe. The python.org Python 3.12 is signed and runs. The
+old venv only held packages from the deleted scraper scripts, so I
+rebuilt .venv from Python 3.12 with just drafter 2.1.3.
+
+One test then failed: the footer was changed to "Brooks Evans - 2026",
+but a test still looked for the old "By Brooks Evans 2026" text. The test
+now uses FOOTER_TEXT, so it follows any future change.
+
+[Final reply]
+.venv is rebuilt from Python 3.12.10 with drafter 2.1.3 and runs. 89
+tests pass. Run main.py again; if VS Code still uses the old interpreter,
+pick .venv with "Python: Select Interpreter".
+
+---------------------------------------------------------------------
+PROMPT 27
+---------------------------------------------------------------------
+DO NOT ALLOW .venv to be commited, this is a public repo, never modify
+that in the .gitignore
+
+---------------------------------------------------------------------
+RESPONSE 27
+---------------------------------------------------------------------
+.venv can't be committed: the root .gitignore (the .venv line you added)
+and src/.gitignore both ignore it, git check-ignore confirms it, and no
+file under .venv is tracked. I didn't touch .gitignore. Saved as a
+standing rule: never commit .venv or edit its .gitignore entries, and
+check git status before any commit.
+
+---------------------------------------------------------------------
+PROMPT 28
+---------------------------------------------------------------------
+Spruce up the formatting of the text, add headers and bolds for sections
+and more
+
+(The first round of edits was rejected mid-way, then:)
+contuine working
+
+---------------------------------------------------------------------
+RESPONSE 28
+---------------------------------------------------------------------
+[While working]
+Drafter 2.1.3 has Strong (bold), Span, Paragraph and a classes= option
+for CSS, so no new packages are needed. The footer test had gone back to
+the old "By Brooks Evans 2026" text (an older copy of the file was saved
+over my fix), so I pointed it at FOOTER_TEXT again.
+
+[Final reply]
+Every page now has section headers and bold key words:
+- Home: the data status as a small "Data:" pill, then "Right now" (route
+  counts in bold, in a white card), "What this site does" (the
+  description) and "Where to start" (each page with a bold name and what
+  it shows).
+- Fastest / Slowest stops: a one-line intro with "soonest" / "longest" in
+  bold.
+- Route status: the status pill, and headers with counts, e.g.
+  "Running (2)".
+- Plan a trip: "How it works" (bold Find / Pick / Press), "Campus map" and
+  "Your trip" headers.
+- Trip result: the walk-or-bus answer in a bold card with a gold edge,
+  then "Directions" and "Trip map" headers; "Total by bus:" is bold; the
+  map key is smaller grey text.
+- CSS: h2 headers have a gold bar on the left, bold text is UD blue.
+One new helper, status_line, used on three pages. 90 tests pass (1 new;
+2 updated for the new wording). README test count updated.
+
+Not checked: the new look in a real browser.
+
+---------------------------------------------------------------------
+PROMPT 29
+---------------------------------------------------------------------
+(Screenshots: the home page and the route status page with the new
+formatting.)
+The bubbles are a little small, aslo make the None. not so harsh, finally
+make it so when you click refresh it returns you back to the page the user
+was on just with updated data
+
+---------------------------------------------------------------------
+RESPONSE 29
+---------------------------------------------------------------------
+[Final reply]
+- Bubbles: the "Data:" pill and the route-count card are bigger (more
+  padding, larger text), and so is the trip answer card. The CSS now
+  sizes the text inside them too, and the class names have a ud- prefix
+  so they can't clash with drafter's own styles.
+- "None.": replaced with soft grey italic sentences. Running with no
+  routes: "No routes have buses out right now." Not running with none:
+  "Every route is running." (only when routes are running), or "Nothing
+  to show here." when there's no data.
+- Refresh: State has a new last_page field (default "index"). Each page
+  stores its name there, and Refresh reloads the data and shows that page
+  again through a new show_last_page helper. On a trip result it reruns
+  the same trip with the fresh times.
+95 tests pass (5 new). README updated.
+
+Not checked: the new sizes in a real browser.
