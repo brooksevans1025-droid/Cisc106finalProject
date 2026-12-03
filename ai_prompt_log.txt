@@ -1529,3 +1529,45 @@ keeps the Nov 19 version until then.
 
 Not checked: the new workflow on GitHub (it runs once pushed). If GitHub
 Pages fails again with "try again later", use Re-run; that works now.
+
+---------------------------------------------------------------------
+PROMPT 35
+---------------------------------------------------------------------
+another error
+
+(Pasted GitHub Actions error:)
+Error: No artifacts named "github-pages-1" were found for this workflow
+run. Ensure artifacts are uploaded with actions/upload-artifact@v4 or
+later. ... Fetching artifact metadata failed.
+
+---------------------------------------------------------------------
+RESPONSE 35
+---------------------------------------------------------------------
+[While working]
+My last change caused this. The bundle was uploaded as github-pages-1,
+so the names matched, but deploy-pages v5 looks bundles up through a
+different internal service than v4 and didn't find it. GitHub's official
+Pages workflow template (actions/starter-workflows, pages/static.yml) runs
+everything in one job with upload-pages-artifact@v3 and deploy-pages@v5
+under the default bundle name: the combination GitHub tests.
+
+[Final reply]
+Fixed by matching GitHub's official Pages template in
+.github/workflows/deploy.yml:
+- upload-pages-artifact@v3 with deploy-pages@v5, using the default bundle
+  name. The attempt-number naming from my last change is removed; it
+  caused this error.
+- Added the template's configure-pages step, which checks the repo's Pages
+  settings before deploying.
+- cancel-in-progress is now false, as in the template, so a newer push
+  can't cut off a deploy halfway.
+- checkout v7 and setup-python v7 stay (they don't touch the bundle).
+The YAML is valid and every action version exists.
+
+What to do: commit and push; the push starts a new deploy. If a deploy
+ever fails, start a fresh run with Actions > Deploy main branch as
+website > Run workflow instead of Re-run. A re-run can find two bundles
+from the same run, which is the error from prompt 34.
+
+Not checked: the workflow on GitHub until you push. Sorry for the extra
+round; I should have used the tested template the first time.
