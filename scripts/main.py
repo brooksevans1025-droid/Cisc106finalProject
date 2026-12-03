@@ -1203,8 +1203,11 @@ set_site_information(
              "https://drafter-edu.github.io/drafter/",
              "https://routing.openstreetmap.de (walking and bus paths)",
              "https://leafletjs.com and OpenStreetMap (trip map)"],
-    planning=["README", "ai_prompt_log.txt"],
-    links=["https://github.com/brooksevans1025-droid/Cisc106finalProject"],
+    planning=["Link to README: https://github.com/brooksevans1025-droid/Cisc106finalProject/blob/master/README", 
+              "Link to ai_prompt_log.txt: https://github.com/brooksevans1025-droid/Cisc106finalProject/blob/master/ai_prompt_log.txt", 
+              "Link to Design Document: https://github.com/brooksevans1025-droid/Cisc106finalProject/blob/master/Copy%20of%20CS1%20Final%20Project%201_%20Design.pdf", 
+              "Link to Problem Statement: https://github.com/brooksevans1025-droid/Cisc106finalProject/blob/master/Copy%20of%20CS1%20Final%20Project%200_%20Pick%20a%20Problem.pdf"],
+    links=["Link to Repository: https://github.com/brooksevans1025-droid/Cisc106finalProject"],
 )
 hide_debug_information()
 set_website_framed(False)
