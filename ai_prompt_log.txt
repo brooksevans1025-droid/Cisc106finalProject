@@ -1489,3 +1489,43 @@ Done, in the stylesheet in main.py:
 100 tests pass. Refresh with Ctrl+F5 to see it.
 
 Not checked: the new look in a real browser.
+
+---------------------------------------------------------------------
+PROMPT 34
+---------------------------------------------------------------------
+GitHub is throwing an error when deploying the website, fix
+
+---------------------------------------------------------------------
+RESPONSE 34
+---------------------------------------------------------------------
+[While working]
+The failing run is for the latest commit (24ffc73). The build itself
+worked; the failing step is the last one, publishing to GitHub Pages:
+"Multiple artifacts named github-pages were unexpectedly found for this
+workflow run. Artifact count is 2." That usually means the run was
+re-run, so its upload happened twice. Confirmed: it was attempt 2, with
+one github-pages bundle per attempt.
+
+Attempt 1 failed with only "Deployment failed, try again later": the build
+and upload worked, GitHub refused at the publish step. The Node.js 20
+warning was already there on the Nov 19 deploy that worked, so it's not
+the cause, and GitHub reported service disruptions on Dec 2-3. So: a
+temporary GitHub Pages failure, then a re-run that can't work with this
+workflow, because every attempt uploads a bundle with the same name.
+
+[Final reply]
+Fixed in .github/workflows/deploy.yml:
+- Each run attempt now uploads its bundle under its own name
+  (github-pages-1, github-pages-2, ...), and the deploy step is told which
+  one to publish. Re-running a failed deploy now works instead of hitting
+  the "Artifact count is 2" error.
+- Updated the actions to their current versions (checkout v7,
+  setup-python v7, upload-pages-artifact v5, deploy-pages v5), which run
+  on Node.js 24 and remove the deprecation warning. I checked that each
+  version exists and takes these settings.
+
+What to do: commit and push. The push starts a fresh deploy. The live site
+keeps the Nov 19 version until then.
+
+Not checked: the new workflow on GitHub (it runs once pushed). If GitHub
+Pages fails again with "try again later", use Re-run; that works now.

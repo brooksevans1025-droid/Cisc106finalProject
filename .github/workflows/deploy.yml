@@ -21,8 +21,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install drafter
@@ -30,8 +30,13 @@ jobs:
       - name: Build the site
         working-directory: scripts
         run: drafter main.py --compile
-      - uses: actions/upload-pages-artifact@v3
+      # A re-run keeps the earlier attempt's upload, so each attempt gets
+      # its own name; otherwise deploy finds two and fails.
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: scripts/dist
+          name: github-pages-${{ github.run_attempt }}
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
